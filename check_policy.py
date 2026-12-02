@@ -162,6 +162,8 @@ def play(
             log_name=None,
             set_level=LogLevel.ERROR,
             vis=False,
+            # A wrong-typed engine call must fail the check; the limits were set with these on.
+            runtime_type_checks=True,
         )
     except CheckAbort as abort:
         abort.calls = calls

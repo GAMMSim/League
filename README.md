@@ -40,7 +40,7 @@ On other distros, install the equivalent `python3.12` and `python3-tk` (or `pyth
 A virtual environment keeps project dependencies isolated from your system Python.
 
 ```bash
-cd league_dev
+cd League          # the folder you cloned or unzipped
 python3 -m venv .venv     # Windows: py -3.12 -m venv .venv
 ```
 
@@ -118,6 +118,14 @@ result = GameEngine.launch_from_files(
 | `record_file` | `True` to save a `.ggr` replay file |
 | `record_video` | `True` to capture a real-time MP4 |
 | `vis` | `True` for visualization, `False` for headless mode |
+| `runtime_type_checks` | `False` (default) skips Typeguard checks during play; set `True` for debugging |
+
+Setup is still type-checked. Policy return/action checks and movement validation
+remain active in both modes. Typeguard suppression also applies to policy code
+and is restored when the game exits, including on failure. It is process-wide
+while a game runs; use separate processes for concurrent games. Direct callers
+can also use `engine.run_game(runtime_type_checks=True)` for diagnostics.
+`check_policy.py` always runs with the checks on.
 
 ---
 
@@ -126,11 +134,10 @@ result = GameEngine.launch_from_files(
 Strategies live under `example/` or `policies/attacker|defender/` and are referenced by Python module path:
 
 - `example.example_atk` / `example.example_def`
-- `policies.attacker.gmu_atk_r3`
-- `policies.defender.uncc_def_F_r3`
+- `policies.v1_4r1.attacker.msu_atk_M_r6` (a past-round policy)
 
-`policies/attacker/` and `policies/defender/` are empty at the moment — the
-previous round's policies were archived when game rule v1.4 landed. Start from
+Policies from finished rounds are kept for reference in one folder per round,
+such as `policies/v1_4r1/`; see `policies/README.md`. To write a new one, start from
 `example/example_atk.py` and `example/example_def.py`, which show the current
 sensor reads. They are also simple working opponents: the attacker searches
 the candidate flags as a team and keeps out of defenders' reach; the defender

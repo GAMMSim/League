@@ -1,5 +1,30 @@
 # Changelog
 
+## v6.08.02 — past-round policies, faster games, discovery-time fix
+
+A maintenance release on game rule **v1.4**. Rules, sensors, configs, maps and
+the example policies are unchanged, and so are game results: the same game
+scores the same as on v6.08.
+
+### Notice
+
+- **Run `check_policy.py` before you submit.** Games now skip Typeguard's type checks during play (see below). A policy that passes a wrong type to an engine call, such as a non-string key to `set_team()`, used to raise an error on that tick and now may not. `check_policy.py` keeps the checks on, so it still fails such a policy.
+
+### New
+
+- **Policies from finished rounds**, for reference, in `policies/`: one folder per round, `v1_2r3`, `v1_2r4`, `v1_3r1` and `v1_4r1` (round 6, the most recent). Each was written for the rule of its round and is kept as submitted; `policies/README.md` lists them. Policies from earlier rules are not expected to run on this version.
+- **`runtime_type_checks`** argument to `GameEngine.launch_from_files` (default `False`). Set it to `True` to turn Typeguard checks back on while debugging. `engine.run_game(runtime_type_checks=True)` does the same for direct callers.
+
+### Changed
+
+- **Games run faster**, about 2× on the example configs, because Typeguard checks are off during play. Setup is still checked, and the engine's own checks on a policy's return value and action, and on movement, are unchanged.
+
+### Fixed
+
+- **First-discovery times are recorded again.** `first_discover_time` and the logs' `discovered_flags_this_step` were always empty. Payoffs were not affected.
+
+---
+
 ## v6.08 — game rule v1.4 and the policy runtime check
 
 The first release since v6.05.2. It moves the game to rule **v1.4**, where

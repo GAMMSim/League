@@ -1,5 +1,6 @@
 from typing import Any, Dict, List, Optional, Tuple, Set, Union
-from typeguard import typechecked
+from contextlib import nullcontext
+from typeguard import typechecked, suppress_type_checks
 import networkx as nx
 import traceback
 import importlib
@@ -24,6 +25,16 @@ except ImportError:
     from .visualization_engine_new import VisEngine
     from ..core.logger import Logger
     from ..sensor.base_sensor import set_clock as set_carrier_clock
+
+# Development-only helper (lib/utils/dropbox.py), not part of the public release.
+try:
+    from lib.utils.dropbox import ignore_policy_cache
+except ImportError:
+    try:
+        from ..utils.dropbox import ignore_policy_cache
+    except ImportError:
+        def ignore_policy_cache() -> None:
+            """No-op where the helper is absent."""
 
 
 @typechecked
@@ -148,7 +159,9 @@ class GameEngine:
                 return importlib.import_module(maybe_mod)
             return maybe_mod
 
-        return _ensure_module(red_strategy), _ensure_module(blue_strategy)
+        modules = _ensure_module(red_strategy), _ensure_module(blue_strategy)
+        ignore_policy_cache()  # a policy may create policy_files/ on import
+        return modules
 
     @staticmethod
     def build_runtime(
@@ -490,6 +503,7 @@ class GameEngine:
         vis: bool = True,
         tiff_path: Optional[str] = None,
         show_occlusion_visuals: Optional[bool] = None,
+        runtime_type_checks: bool = False,
     ) -> "GameEngine":
         """
         One-liner runner that mirrors the old __main__ behavior but keeps the call-site clean.
@@ -500,6 +514,9 @@ class GameEngine:
             record_file: If True, record the game session to a .ggr file. Recording is independent of logging.
             record_video: If True, capture rendered frames in real time and export an MP4 to the repo root.
             vis: If True, use PYGAME visualization. If False, use NO_VIS mode.
+            runtime_type_checks: Enable Typeguard checks during the game loop for
+                debugging. Setup remains checked in either mode. Explicit policy
+                return/action checks and movement validation always remain active.
             show_occlusion_visuals: Overrides the config's `visualization.show_occlusion_visuals`
                 (see lib/game/visualization_engine_new.py) — the building-occluded visibility
                 polygon/glow is real per-frame geometry, expensive enough to make an interactive
@@ -580,7 +597,7 @@ class GameEngine:
         json_filename: Optional[str] = None
         try:
             # Run
-            engine.run_game()
+            engine.run_game(runtime_type_checks=runtime_type_checks)
             success(str(engine))  # prints nice summary via __str__
 
             if engine.logger:
@@ -1015,6 +1032,9 @@ class GameEngine:
                 self.vis_engine.update_display()
 
             alive_before = {a.name for a in self.agent_engine.get_active_agents()}
+            # interaction_engine shares self.discovered_flags and adds this step's
+            # finds to it inside step(), so take the "before" view first.
+            discovered_before = set(self.discovered_flags)
 
             (
                 step_red_caps,
@@ -1033,7 +1053,7 @@ class GameEngine:
             self.blue_captures += step_blue_caps
             self.red_killed += step_red_killed
             self.blue_killed += step_blue_killed
-            new_discoveries = step_discovered_flags - self.discovered_flags
+            new_discoveries = step_discovered_flags - discovered_before
             self.discovered_flags.update(step_discovered_flags)
             self._update_first_event_times(self.time_counter, capture_details, tagging_details, new_discoveries)
 
@@ -1069,7 +1089,16 @@ class GameEngine:
             traceback.print_exc()
             return False
 
-    def run_game(self) -> Tuple[float, float, int, int, int, int, int]:
+    def run_game(self, *, runtime_type_checks: bool = False) -> Tuple[float, float, int, int, int, int, int]:
+        """Run with optional Typeguard diagnostics, restoring checks on exit.
+
+        Suppression covers policy calls too and is process-wide while active;
+        concurrent games should use separate processes, not threads.
+        """
+        with nullcontext() if runtime_type_checks else suppress_type_checks():
+            return self._run_game()
+
+    def _run_game(self) -> Tuple[float, float, int, int, int, int, int]:
         try:
             self.is_running = True
             self.game_terminated = False
@@ -1088,6 +1117,7 @@ class GameEngine:
             info(f"Starting game with max time: {self.max_time}")
 
             alive_before = {a.name for a in self.agent_engine.get_active_agents()}
+            init_discovered_before = set(self.discovered_flags)  # see the main loop: step() mutates the shared set
 
             (
                 init_red_caps,
@@ -1106,7 +1136,7 @@ class GameEngine:
             self.blue_captures += init_blue_caps
             self.red_killed += init_red_killed
             self.blue_killed += init_blue_killed
-            init_new_discoveries = init_discovered_flags - self.discovered_flags
+            init_new_discoveries = init_discovered_flags - init_discovered_before
             self.discovered_flags.update(init_discovered_flags)
             self._update_first_event_times(self.time_counter, capture_details, tagging_details, init_new_discoveries)
 
